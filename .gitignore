@@ -1,0 +1,23 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Virtual environments
+.venv/
+venv/
+
+# Secrets & local env
+.env
+.env.local
+
+# Local demo workspace
+workspace/
+
+# OS / Editor
+.DS_Store
+Thumbs.db

@@ -1,2 +1,51 @@
 # Agents-template
-常见Agent策略的最小实现
+
+常见 Agent 策略的最小、现代、可复用实现集合（零重型框架依赖，纯 Python + OpenAI 兼容原生 Tool Calling）。
+
+## 策略目录
+
+| 策略 | 目录 | 核心特点 | 文档 |
+|---|---|---|---|
+| **ReAct** | `react/` | 原生 Tool Calling 循环、引擎与工具解耦、路径沙箱、HITL 确认、步数熔断 | [react/README.md](./react/README.md) |
+
+## 环境初始化
+
+本项目使用 [uv](https://docs.astral.sh/uv/) 在仓库根目录统一管理 Python 3.12 环境与依赖，所有策略模板共享同一套虚拟环境和 `.env` 配置。
+
+```bash
+# 1. 安装依赖并创建 .venv
+uv sync
+
+# 2. 复制环境变量模板并填入你自己的 API 配置
+cp .env.example .env
+```
+
+编辑 `.env`：
+
+```dotenv
+LLM_API_KEY=你的APIKey
+LLM_BASE_URL=https://openrouter.ai/api/v1
+LLM_MODEL=openrouter/auto
+```
+
+## 快速运行
+
+以 ReAct 策略为例（默认内置安全化的本地读/写文件与终端命令工具，目录不存在时会自动创建）：
+
+```bash
+uv run python -m react.main ./workspace/demo
+```
+
+也可以直接通过命令行参数传入任务：
+
+```bash
+uv run python -m react.main ./workspace/demo --task "创建一个 hello.py 输出 Hello ReAct 并运行验证"
+```
+
+## 运行测试
+
+单元测试使用 Python 标准库 `unittest` 与 Mock LLM 客户端，无需 API Key 即可本地验证：
+
+```bash
+uv run python -m unittest discover -s tests -v
+```
