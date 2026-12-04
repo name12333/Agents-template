@@ -7,6 +7,7 @@
 | 策略 | 目录 | 核心特点 | 文档 |
 |---|---|---|---|
 | **ReAct** | `react/` | 原生 Tool Calling 循环、引擎与工具解耦、路径沙箱、HITL 确认、步数熔断 | [react/README.md](./react/README.md) |
+| **Reflection** | `reflection/` | Generator/Evaluator 上下文隔离、结构化评审、可选外部校验器一票否决、异构模型支持 | [reflection/README.md](./reflection/README.md) |
 
 ## 环境初始化
 
@@ -40,6 +41,18 @@ uv run python -m react.main ./workspace/demo
 
 ```bash
 uv run python -m react.main ./workspace/demo --task "创建一个 hello.py 输出 Hello ReAct 并运行验证"
+```
+
+运行 Reflection 策略（支持纯文本自反思与代码测试反馈双模式）：
+
+```bash
+# 纯文本自反思
+uv run python -m reflection.main --task "用不超过 200 字向初学者解释什么是 Reflection Agent"
+
+# 代码生成 + 真实子进程运行验证反思
+uv run python -m reflection.main --mode code \
+  --task "实现 is_prime(n: int) -> bool 并处理 <=1 的边界" \
+  --test-code "assert not is_prime(1); assert is_prime(2); assert is_prime(97)"
 ```
 
 ## 运行测试
