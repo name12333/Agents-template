@@ -145,13 +145,66 @@ uv run python -m reflection.main \
 
 ### 3. 使用异构模型（快模型生成 + 强模型审稿）
 
+异构模型的核心是让 **Generator** 与 **Evaluator** 使用不同模型，具体取决于两个模型是否位于**同一个 API 服务商**，请按对应场景配置仓库根目录的 `.env`：
+
+#### 场景 A：同平台双模型（共用同一个 `LLM_BASE_URL` 和 `LLM_API_KEY`）
+
+例如两个模型都通过同一个聚合网关（如 OpenRouter）或同一家服务商调用，只需在 `.env` 中额外指定 `LLM_EVALUATOR_MODEL`：
+
+```dotenv
+# 仓库根目录 .env
+LLM_API_KEY=<YOUR_API_KEY>
+LLM_BASE_URL=<YOUR_API_BASE_URL>
+
+LLM_MODEL=<GENERATOR_MODEL_ID>            # 待定：替换为较快/低成本的生成模型 ID
+LLM_EVALUATOR_MODEL=<EVALUATOR_MODEL_ID>  # 待定：替换为更强的审稿模型 ID
+```
+
+配置完成后直接运行（命令行也可以用 `--model` / `--evaluator-model` 临时覆盖 `.env`）：
+
 ```bash
 uv run python -m reflection.main \
-  --model google/gemma-4-e4b \
-  --evaluator-model openrouter/auto \
+  --max-rounds 3 \
+  --task "将一段技术文档改写为简洁的 Release Notes"
+
+# 或在命令行临时覆盖模型 ID：
+uv run python -m reflection.main \
+  --model <GENERATOR_MODEL_ID> \
+  --evaluator-model <EVALUATOR_MODEL_ID> \
   --max-rounds 3 \
   --task "将一段技术文档改写为简洁的 Release Notes"
 ```
+
+#### 场景 B：跨平台混搭（例如：本地模型生成 + 云端强模型审稿）
+
+如果生成模型与审稿模型分属**不同服务商或不同地址**（例如 Generator 走本地 LM Studio / Ollama，Evaluator 走云端 OpenAI 兼容接口），除了模型 ID 之外，还必须在 `.env` 中为审稿模型单独配置接口地址和密钥：
+
+```dotenv
+# 仓库根目录 .env
+
+# 1. 主模型（Generator）配置：例如本地模型服务
+LLM_API_KEY=<GENERATOR_API_KEY>               # 本地服务可填占位符，如 lm-studio
+LLM_BASE_URL=<GENERATOR_BASE_URL>             # 例如 http://<HOST_IP>:1234/v1
+LLM_MODEL=<GENERATOR_MODEL_ID>                # 待定：替换为本地已加载的模型 ID
+
+# 2. 独立审稿模型（Evaluator）配置：例如云端强模型服务
+LLM_EVALUATOR_API_KEY=<EVALUATOR_API_KEY>     # 云端服务商的真实 API Key
+LLM_EVALUATOR_BASE_URL=<EVALUATOR_BASE_URL>   # 云端服务的 OpenAI 兼容 Base URL
+LLM_EVALUATOR_MODEL=<EVALUATOR_MODEL_ID>      # 待定：替换为云端强模型 ID
+```
+
+配置完成后，CLI 会自动检测到审稿端拥有独立的地址或密钥，并为其创建独立的 `evaluator_client`，直接运行即可：
+
+```bash
+uv run python -m reflection.main \
+  --max-rounds 3 \
+  --task "将一段技术文档改写为简洁的 Release Notes"
+```
+
+> **提示**：
+> - 未设置 `LLM_EVALUATOR_BASE_URL` / `LLM_EVALUATOR_API_KEY` 时，程序会自动复用主模型的 `LLM_BASE_URL` 与 `LLM_API_KEY`。
+> - 出于安全考虑，审稿端 API Key 建议只写在 `.env` 的 `LLM_EVALUATOR_API_KEY` 中，不通过命令行参数明文传入；接口地址可用 `--evaluator-base-url` 临时覆盖。
+> - 如果在 Python 代码中手动集成跨平台双模型，也可以直接构造两个 `OpenAI(...)` 客户端，分别通过 `client=` 和 `evaluator_client=` 传入 `ReflectionAgent`。
 
 ---
 
@@ -169,10 +222,10 @@ def max_length_verifier(draft: str) -> VerificationResult:
     return VerificationResult(passed=False, details=f"当前 {len(draft)} 字，超出 150 字硬性上限")
 
 agent = ReflectionAgent(
-    model=os.getenv("LLM_MODEL", "openrouter/auto"),
+    model=os.getenv("LLM_MODEL", "<GENERATOR_MODEL_ID>"),
     verifier=max_length_verifier,
     api_key=os.environ["LLM_API_KEY"],
-    base_url=os.getenv("LLM_BASE_URL", "https://openrouter.ai/api/v1"),
+    base_url=os.getenv("LLM_BASE_URL", "<YOUR_API_BASE_URL>"),
     max_rounds=3,
 )
 result = agent.run("总结 Python GIL 的核心概念与影响，严格控制在 150 字以内")

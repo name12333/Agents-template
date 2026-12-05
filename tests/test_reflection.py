@@ -6,6 +6,7 @@ import json
 import unittest
 from types import SimpleNamespace
 from typing import Any
+from unittest.mock import patch
 
 from reflection import (
     PythonCodeVerifier,
@@ -14,6 +15,7 @@ from reflection import (
     extract_python_code,
     parse_evaluation_response,
 )
+from reflection.main import load_llm_config
 
 
 def _make_response(content: str, reasoning_content: str | None = None) -> Any:
@@ -295,6 +297,50 @@ class TestReflectionAgentLoop(unittest.TestCase):
         self.assertEqual(mock_client.recorded_requests[1]["temperature"], 0.0)
         assert result.history[0].verification is not None
         self.assertIn("外部校验器执行异常", result.history[0].verification.details)
+
+
+class TestLLMConfigLoading(unittest.TestCase):
+    def test_same_provider_fallback_and_cross_provider_config(self) -> None:
+        # 1. 仅配置主模型与同平台 LLM_EVALUATOR_MODEL -> 复用同一 client
+        with patch.dict(
+            "os.environ",
+            {
+                "LLM_API_KEY": "main-key",
+                "LLM_BASE_URL": "https://provider-a.example/v1",
+                "LLM_MODEL": "fast-model",
+                "LLM_EVALUATOR_MODEL": "strong-model",
+            },
+            clear=True,
+        ):
+            cfg = load_llm_config(load_env=False)
+            self.assertEqual(cfg.model, "fast-model")
+            self.assertEqual(cfg.evaluator_model, "strong-model")
+            self.assertEqual(cfg.evaluator_base_url, "https://provider-a.example/v1")
+            self.assertEqual(cfg.evaluator_api_key, "main-key")
+            self.assertFalse(cfg.uses_separate_evaluator_client)
+
+        # 2. 跨平台配置（本地生成 + 云端强模型审稿）-> 启用独立 evaluator_client
+        with patch.dict(
+            "os.environ",
+            {
+                "LLM_API_KEY": "lm-studio",
+                "LLM_BASE_URL": "http://127.0.0.1:1234/v1",
+                "LLM_MODEL": "local-fast-model",
+                "LLM_EVALUATOR_API_KEY": "cloud-secret",
+                "LLM_EVALUATOR_BASE_URL": "https://cloud.example/v1",
+                "LLM_EVALUATOR_MODEL": "cloud-strong-model",
+            },
+            clear=True,
+        ):
+            cfg = load_llm_config(
+                evaluator_model_override="cli-override-model",
+                load_env=False,
+            )
+            self.assertEqual(cfg.model, "local-fast-model")
+            self.assertEqual(cfg.evaluator_model, "cli-override-model")
+            self.assertEqual(cfg.evaluator_base_url, "https://cloud.example/v1")
+            self.assertEqual(cfg.evaluator_api_key, "cloud-secret")
+            self.assertTrue(cfg.uses_separate_evaluator_client)
 
 
 if __name__ == "__main__":
