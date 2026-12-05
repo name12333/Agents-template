@@ -10,6 +10,27 @@ from orchestrator_workers.models import SubTask, WorkerResult, WorkerSpec
 from orchestrator_workers.prompt import build_worker_messages
 
 
+def _format_worker_error(exc: Exception, max_detail_chars: int = 500) -> str:
+    """提取详细错误信息（兼容 OpenAI SDK 与 LM Studio 等本地服务的原始 HTTP 错误正文）。"""
+    base = f"{type(exc).__name__}: {exc}"
+    detail = ""
+
+    body = getattr(exc, "body", None)
+    if body:
+        detail = str(body).strip()
+    else:
+        response = getattr(exc, "response", None)
+        response_text = getattr(response, "text", None)
+        if isinstance(response_text, str) and response_text.strip():
+            detail = response_text.strip()
+
+    if detail and detail not in base:
+        if len(detail) > max_detail_chars:
+            detail = f"{detail[:max_detail_chars]}..."
+        return f"{base} | 响应详情: {detail}"
+    return base
+
+
 class SpecialistWorker:
     """运行在完全独立上下文中的单个专职 Worker，带耗时统计与单路异常容错。"""
 
@@ -54,7 +75,7 @@ class SpecialistWorker:
                 title=subtask.title,
                 output="",
                 success=False,
-                error=f"{type(exc).__name__}: {exc}",
+                error=_format_worker_error(exc),
                 duration_ms=elapsed_ms,
             )
 

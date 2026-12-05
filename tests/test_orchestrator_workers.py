@@ -222,6 +222,45 @@ class TestOrchestratorWorkersExecution(unittest.TestCase):
         self.assertEqual(res.final_answer, "最终汇总")
         self.assertEqual(client.recorded_requests[1]["model"], "custom-specialist-model")
 
+    def test_worker_error_includes_http_response_body_details(self) -> None:
+        class FakeBadRequestError(Exception):
+            def __init__(self) -> None:
+                super().__init__("Error code: 400")
+                self.body = None
+                self.response = SimpleNamespace(
+                    text='{"error": "Context length exceeded for concurrent slot"}'
+                )
+
+        spec = WorkerSpec(
+            name="architect",
+            role="架构专家",
+            description="架构",
+            system_prompt="你是架构专家",
+        )
+        calls = {"n": 0}
+
+        def handler(_req: dict[str, Any]) -> Any:
+            calls["n"] += 1
+            if calls["n"] == 1:
+                return _make_response(
+                    '{"subtasks": [{"id": "t1", "worker": "architect", "title": "架构", "brief": "干活"}]}'
+                )
+            if calls["n"] == 2:
+                raise FakeBadRequestError()
+            return _make_response("已记录失败详情")
+
+        client = ThreadSafeMockClient(handler)
+        agent = OrchestratorWorkersAgent(
+            model="mock-model",
+            workers=[spec],
+            client=client,  # type: ignore[arg-type]
+            verbose=False,
+        )
+        res = agent.run("测试 400 正文提取")
+        self.assertFalse(res.worker_results[0].success)
+        self.assertIn("Error code: 400", res.worker_results[0].error)
+        self.assertIn("Context length exceeded for concurrent slot", res.worker_results[0].error)
+
 
 if __name__ == "__main__":
     unittest.main()
